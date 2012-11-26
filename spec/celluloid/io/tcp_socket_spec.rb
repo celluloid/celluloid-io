@@ -25,14 +25,14 @@ describe Celluloid::IO::TCPSocket do
     end
 
     it "read complete payload when nil size is given to #read" do
-        with_connected_sockets do |subject, peer|
+      with_connected_sockets do |subject, peer|
         peer << payload
         within_io_actor { subject.read(nil) }.should eq payload
       end
     end
 
     it "read complete payload when no size is given to #read" do
-        with_connected_sockets do |subject, peer|
+      with_connected_sockets do |subject, peer|
         peer << payload
         within_io_actor { subject.read }.should eq payload
       end
@@ -79,14 +79,39 @@ describe Celluloid::IO::TCPSocket do
       }.to raise_error(Errno::ECONNREFUSED)
     end
 
-    it "raises EOFError when partial reading from a closed socket" do
+    it "executes :on_error callbacks when reading from a closed socket" do
       with_connected_sockets do |subject, peer|
+        callbacks = 0
+        subject.on_error { callbacks += 1 }
+        subject.on_error { callbacks += 1 }
         peer.close
-        expect {
-          within_io_actor { subject.readpartial(payload.size) }
-        }.to raise_error(EOFError)
+        within_io_actor { subject.readpartial(payload.size) }
+        callbacks.should eq 2
       end
     end
+
+    it "executes :on_error callbacks when writing to a closed socket" do
+      with_connected_sockets do |subject, peer|
+        callbacks = 0
+        subject.on_error { callbacks += 1 }
+        subject.on_error { callbacks += 1 }
+        subject.close
+        subject << payload
+        callbacks.should eq 2
+      end
+    end
+
+    it "executes :on_close callbacks when closing a socket" do
+      callbacks = 0
+      server = ::TCPServer.new example_addr, example_port
+      socket = Celluloid::IO::TCPSocket.new example_addr, example_port
+      socket.on_close { callbacks += 1 }
+      socket.on_close { callbacks += 1 }
+      socket.close
+      server.close
+      callbacks.should eq 2
+    end
+
   end
 
   context "elsewhere in Ruby" do
