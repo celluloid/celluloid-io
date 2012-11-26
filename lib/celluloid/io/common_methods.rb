@@ -85,6 +85,10 @@ module Celluloid
               begin
                 buffer << read_nonblock(Socket::SO_RCVBUF)
               rescue Errno::EAGAIN, EOFError
+                trigger_callbacks :on_error
+                return buffer
+              rescue
+                trigger_callbacks :on_error
                 return buffer
               end
             end
@@ -104,6 +108,9 @@ module Celluloid
         rescue ::IO::WaitReadable
           wait_readable
           retry
+        rescue
+          trigger_callbacks :on_error
+          return buffer
         end
 
         buffer
@@ -116,6 +123,7 @@ module Celluloid
         remaining = string
         acquire_ownership :w
 
+
         begin
           while total_written < length
             begin
@@ -124,6 +132,9 @@ module Celluloid
               wait_writable
               retry
             rescue EOFError
+              return total_written
+            rescue
+              trigger_callbacks :on_error
               return total_written
             end
 
@@ -137,6 +148,34 @@ module Celluloid
         total_written
       end
       alias_method :<<, :write
+
+      def close
+        return if closed?
+        @closed = @socket.close
+        trigger_callbacks :on_close
+      end
+
+      def closed?
+        @closed
+      end
+
+      def on_error &proc
+        register_callback __method__, &proc
+      end
+
+      def on_close &proc
+        register_callback __method__, &proc
+      end
+
+      private
+      def register_callback type, &proc
+        ((@callbacks ||= {})[type] ||= []) << proc
+      end
+
+      def trigger_callbacks type
+        return unless callbacks = (@callbacks||{})[type]
+        callbacks.each {|c| c.call @socket}
+      end
     end
   end
 end
