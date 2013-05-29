@@ -7,16 +7,19 @@ module Celluloid
       if ENV["OS"] =~ /Windows/i
         HOSTS       = ENV['SystemDrive'] + '/Windows/System32/Drivers/etc/hosts'
 
-        if defined? JRUBY_VERSION
-          # Using undocumented Java packages (http://hg.openjdk.java.net/jdk7/jdk7/jdk/file/3de7b0daf355/src/share/classes/sun/net/dns/ResolverConfiguration.java)
-          # is certainly not optimal, but there is unfortunately no "official" way to do this. This basically means that the code will
-          # probably break on some JDK/JRE versions, but this is at least better than not working at all.
-          require 'java'
-          include_package 'sun.net.dns'
+        def self.nameservers(config = nil)
+          ipconfig_all = `ipconfig /all`
+
+          # TODO: Only matches the first DNS server for the moment.
+          ipconfig_all.scan(/DNS Servers[\s\.:]+(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/).flatten
         end
       else
         HOSTS       = '/etc/hosts'
         RESOLV_CONF = '/etc/resolv.conf'
+
+        def self.nameservers(config = RESOLV_CONF)
+          File.read(config).scan(/^\s*nameserver\s+([0-9.:]+)/).flatten
+        end
       end
 
       DNS_PORT    = 53
@@ -26,20 +29,6 @@ module Celluloid
 
       def self.generate_id
         @mutex.synchronize { @identifier = (@identifier + 1) & 0xFFFF }
-      end
-
-      def self.nameservers(config = nil)
-        config = RESOLV_CONF if config.nil? && defined? RESOLV_CONF
-
-        if config.nil?
-          if defined?(JRUBY_VERSION)
-            ResolverConfiguration.open.nameservers
-          else
-            raise "Resolving DNS names is unfortunately not supported with Celluloid::IO on MRI for Windows at the moment. Please use IP addresses instead or switch to JRuby."
-          end
-        else
-          File.read(config).scan(/^\s*nameserver\s+([0-9.:]+)/).flatten
-        end
       end
 
       # FIXME: Y U NO Resolv::Hosts?
