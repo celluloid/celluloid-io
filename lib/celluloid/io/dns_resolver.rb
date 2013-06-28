@@ -30,13 +30,12 @@ module Celluloid
     end
 
     module DNSResolverJRuby
-      # Have to rely on undocumented Java packages (http://hg.openjdk.java.net/jdk7/jdk7/jdk/file/3de7b0daf355/src/share/classes/sun/net/dns/ResolverConfiguration.java)
-      # to get this working, but it's better than nothing.
-      require 'java'
-      include_package 'sun.net.dns'
-
       def nameservers(config = nil)
-        ResolverConfiguration.open.nameservers
+        # Have to rely on undocumented Java packages (http://hg.openjdk.java.net/jdk7/jdk7/jdk/file/3de7b0daf355/src/share/classes/sun/net/dns/ResolverConfiguration.java)
+        # to get this working, but it's better than nothing.
+        require 'java'
+
+        Java::sun.net.dns.ResolverConfiguration.open.nameservers
       end
     end
 
