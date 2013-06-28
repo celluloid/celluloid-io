@@ -2,24 +2,59 @@ require 'resolv'
 
 module Celluloid
   module IO
+    module DNSResolverWindows
+      def default_hostfile
+        ENV['SystemDrive'] + '/Windows/System32/Drivers/etc/hosts'
+      end
+
+      def nameservers(config = nil)
+        ipconfig_all = `ipconfig /all`
+
+        # TODO: Only matches the first DNS server for the moment.
+        ipconfig_all.scan(/DNS Servers[\s\.:]+(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/).flatten
+      end    
+    end
+
+    module DNSResolverUnix
+      def default_dns_config
+        '/etc/resolv.conf'
+      end
+
+      def default_hostfile
+        '/etc/hosts'
+      end
+
+      def nameservers(config = nil)
+        File.read(config || default_dns_config).scan(/^\s*nameserver\s+([0-9.:]+)/).flatten
+      end
+    end
+
+    module DNSResolverJRuby
+      # Have to rely on undocumented Java packages (http://hg.openjdk.java.net/jdk7/jdk7/jdk/file/3de7b0daf355/src/share/classes/sun/net/dns/ResolverConfiguration.java)
+      # to get this working, but it's better than nothing.
+      require 'java'
+      include_package 'sun.net.dns'
+
+      def nameservers(config = nil)
+        ResolverConfiguration.open.nameservers
+      end
+    end
+
     # Asynchronous DNS resolver using Celluloid::IO::UDPSocket
     class DNSResolver
+      # Deliberately broken on non-Unix since awaiting https://github.com/celluloid/celluloid-io/issues/73, which supersedes the hosts lookup altogether.
+      HOSTS = '/etc/hosts'
+
       if ENV["OS"] =~ /Windows/i
-        HOSTS       = ENV['SystemDrive'] + '/Windows/System32/Drivers/etc/hosts'
-
-        def self.nameservers(config = nil)
-          ipconfig_all = `ipconfig /all`
-
-          # TODO: Only matches the first DNS server for the moment.
-          ipconfig_all.scan(/DNS Servers[\s\.:]+(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/).flatten
-        end
+        extend DNSResolverWindows
       else
-        HOSTS       = '/etc/hosts'
-        RESOLV_CONF = '/etc/resolv.conf'
+        # Anything else (including Mac OS X) is assumed to be Unix compatible, semantics-wise.
+        extend DNSResolverUnix
+      end
 
-        def self.nameservers(config = RESOLV_CONF)
-          File.read(config).scan(/^\s*nameserver\s+([0-9.:]+)/).flatten
-        end
+      # Must run in addition to the above, since this module replaces functionality to the above (while preserving some).
+      if defined? JRUBY_VERSION
+        extend DNSResolverJRuby
       end
 
       DNS_PORT    = 53
@@ -32,9 +67,9 @@ module Celluloid
       end
 
       # FIXME: Y U NO Resolv::Hosts?
-      def self.hosts(hostfile = HOSTS)
+      def self.hosts(hostfile = nil)
         hosts = {}
-        File.open(hostfile) do |f|
+        File.open(hostfile || default_hostfile) do |f|
           f.each_line do |host_entry|
             entries = host_entry.gsub(/#.*$/, '').gsub(/\s+/, ' ').split(' ')
             addr = entries.shift
