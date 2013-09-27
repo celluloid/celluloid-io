@@ -47,7 +47,7 @@ module Celluloid
       begin
         params = [ try_convert( src ), try_convert( dst ) ] + params
         Celluloid.defer { ::IO.copy_stream( *params ) }
-      rescue
+      rescue TypeError
         while data = src.read(4096)
           dst << data
         end
