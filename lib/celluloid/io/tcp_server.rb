@@ -35,5 +35,12 @@ module Celluloid
         server
       end
     end
+    
+    # Wrap an existing TCPServer instance.
+    class TCPServerWrapper < TCPServer
+      def initialize(server)
+        @server = server
+      end
+    end
   end
 end
