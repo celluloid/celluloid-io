@@ -47,5 +47,12 @@ module Celluloid
       end
 
     end
+    
+    # Wrap an existing UDPSocket instance.
+    class UDPSocketWrapper < UDPSocket
+      def initialize(socket)
+        @socket = socket
+      end
+    end
   end
 end
