@@ -43,6 +43,8 @@ module Celluloid
           rescue ::IO::WaitReadable
             wait_readable
             retry
+          rescue
+            raise EOFError
           end
         end
 
@@ -63,7 +65,9 @@ module Celluloid
             rescue ::IO::WaitWritable
               wait_writable
               retry
-            rescue EOFError
+            rescue Errno::ETIMEDOUT
+              raise EOFError
+            rescue
               return total_written
             rescue Errno::EAGAIN
               wait_writable
@@ -129,6 +133,8 @@ module Celluloid
             return sysread(maxlen, buf)
           rescue Errno::EAGAIN
             retry
+          rescue
+            raise EOFError
           end
         end
 
@@ -323,7 +329,7 @@ module Celluloid
           @read_buffer << sysread(BLOCK_SIZE)
         rescue Errno::EAGAIN
           retry
-        rescue EOFError
+        rescue
           @eof = true
         end
       end
