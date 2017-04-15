@@ -63,7 +63,7 @@ module Celluloid
             rescue ::IO::WaitWritable
               wait_writable
               retry
-            rescue EOFError
+            rescue EOFError, Errno::ETIMEDOUT
               return total_written
             rescue Errno::EAGAIN
               wait_writable
