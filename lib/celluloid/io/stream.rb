@@ -38,12 +38,10 @@ module Celluloid
         buffer ||= ''.force_encoding(Encoding::ASCII_8BIT)
 
         @read_latch.synchronize do
-          begin
-            read_nonblock(length, buffer)
-          rescue ::IO::WaitReadable
-            wait_readable
-            retry
+          op = perform_io do
+            read_nonblock(length, buffer) 
           end
+          raise EOFError if op == :eof
         end
 
         buffer
@@ -58,17 +56,10 @@ module Celluloid
 
         @write_latch.synchronize do
           while total_written < length
-            begin
-              written = write_nonblock(remaining)
-            rescue ::IO::WaitWritable
-              wait_writable
-              retry
-            rescue EOFError
-              return total_written
-            rescue Errno::EAGAIN
-              wait_writable
-              retry
-            end
+            written = perform_io do
+              write_nonblock(remaining) 
+            end 
+            return total_written if written == :eof
 
             total_written += written
 
@@ -79,6 +70,20 @@ module Celluloid
 
         total_written
       end
+
+      # TODO: remove after ending ruby 2.0.0 support
+      if RUBY_VERSION >= "2.1" 
+        def read_nonblock(*args, **options)
+          options[:exception] = false unless options.has_key?(:exception)
+          super(*args, **options)
+        end
+
+        def write_nonblock(*args, **options)
+          options[:exception] = false unless options.has_key?(:exception)
+          super(*args, **options)
+        end
+      end
+
 
       # Reads +size+ bytes from the stream.  If +buf+ is provided it must
       # reference a string which will receive the data.

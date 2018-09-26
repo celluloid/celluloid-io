@@ -31,18 +31,23 @@ module Celluloid
       # MSG_ options. The first element of the results, mesg, is the data
       # received. The second element, sender_addrinfo, contains
       # protocol-specific address information of the sender.
-      def recvfrom(maxlen, flags = 0)
-        begin
+      if RUBY_VERSION >= "2.3"
+        def recvfrom(*args, **options)
           socket = to_io
-          if socket.respond_to? :recvfrom_nonblock
-            socket.recvfrom_nonblock(maxlen, flags)
-          else
-            # FIXME: hax for JRuby
-            socket.recvfrom(maxlen, flags)
+          options[:exception] = false unless options.has_key?(:exception)
+          perform_io { socket.recvfrom_nonblock(*args, **options) }
+        end
+      else
+        def recvfrom(*args)
+          socket = to_io
+          perform_io do
+            if socket.respond_to? :recvfrom_nonblock
+              socket.recvfrom_nonblock(*args)
+            else
+              # FIXME: hax for JRuby
+              socket.recvfrom(*args)
+            end
           end
-        rescue ::IO::WaitReadable
-          wait_readable
-          retry
         end
       end
 
