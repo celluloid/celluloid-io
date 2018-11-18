@@ -70,6 +70,26 @@ module Celluloid
         end
       end
 
+      # io/wait API, it belongs here as it is extended on all IOs
+
+      def_delegators :@socket, :ready?, :nread
+      # Wait until the current object is readable
+      def wait_readable(timeout=nil)
+        Celluloid::IO.wait_readable(self, timeout)
+        self
+      rescue Celluloid::TaskTimeout => e
+        raise e unless timeout
+      end
+      alias_method :wait, :wait_readable
+
+      # Wait until the current object is writable
+      def wait_writable(timeout=nil)
+        Celluloid::IO.wait_writable(self, timeout)
+        self
+      rescue Celluloid::TaskTimeout => e
+        raise e unless timeout
+      end
+
       class << self
         extend Forwardable
         def_delegators '::Socket', *(::Socket.methods - self.methods - [:try_convert])
